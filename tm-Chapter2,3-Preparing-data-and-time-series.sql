@@ -180,6 +180,123 @@ FROM (
 ORDER BY 1;
 
 
+-- Since we are using no GROUP BY clause the PARTITION BY (X) clause
+-- enforces that we are getting one resulting row per X value
+-- it is NOT summing over the partitions, but partitioning the result.
+-- SUMMARY: the PARTITION BY clause contains what gets aggregated
+
+SELECT sales_month,
+kind_of_business,
+ROUND(sales * 100 /  (SUM(sales) OVER (PARTITION BY sales_month)), 2) 
+    AS pct_total_sales
+FROM retail_sales
+WHERE kind_of_business IN ('Men''s clothing stores', 'Women''s clothing stores')
+ORDER BY 1, 2;
+
+
+
+SELECT sales_month,
+kind_of_business,
+ROUND(sales * 100 /  (SUM(sales) OVER 
+    (PARTITION BY date_part('year', sales_month), kind_of_business)), 2) 
+    AS pct_total_sales
+FROM retail_sales
+WHERE kind_of_business IN ('Men''s clothing stores', 'Women''s clothing stores')
+ORDER BY 1, 2;
+
+
+
+
+SELECT sales_year, sales, 
+(sales / index_sales - 1) * 100 AS pct_from_index
+FROM
+(
+    SELECT date_part('year',aa.sales_month) as sales_year
+    ,bb.index_sales
+    ,sum(aa.sales) AS sales
+    FROM retail_sales AS aa
+    CROSS JOIN
+    (
+        SELECT first_year, sum(a.sales) AS index_sales
+        FROM retail_sales AS a
+        INNER JOIN
+        (
+            SELECT min(date_part('year',sales_month)) as first_year
+            FROM retail_sales
+            WHERE kind_of_business = 'Women''s clothing stores'
+        ) AS b ON date_part('year',a.sales_month) = b.first_year
+        WHERE a.kind_of_business = 'Women''s clothing stores'
+        GROUP BY 1
+    ) AS bb
+    WHERE aa.kind_of_business = 'Women''s clothing stores'
+    GROUP BY 1,2
+) AS aaa
+ORDER BY 1;
+
+
+
+-- EQUIVALENTLY:
+
+WITH idx AS (    -- compute the index once, and name it
+    SELECT SUM(sales) AS index_sales
+    FROM retail_sales
+    WHERE kind_of_business = 'Women''s clothing stores'
+      AND date_part('year', sales_month) = (
+          SELECT MIN(date_part('year', sales_month))
+          FROM retail_sales
+          WHERE kind_of_business = 'Women''s clothing stores')
+)
+
+SELECT date_part('year', sales_month) AS sales_year,
+SUM(sales) AS sales,
+ROUND((SUM(sales) - (SELECT index_sales FROM idx))
+    / (SELECT index_sales FROM idx) * 100, 2) AS pct_from_index
+FROM retail_sales
+WHERE kind_of_business = 'Women''s clothing stores'
+GROUP BY 1
+ORDER BY 1;
+
+
+
+-- ROLLING TIME WINDOWS:
+
+
+-- 12 month rolling avg of sales in Women's Clothing
+
+SELECT sales_month,
+SUM(sales) AS sales,
+ROUND(AVG(SUM(sales)) OVER w) AS moving_avg
+FROM retail_sales
+WHERE kind_of_business = 'Women''s clothing stores'
+GROUP BY 1
+WINDOW w AS (ORDER BY sales_month
+    ROWS BETWEEN 11 PRECEDING AND CURRENT ROW)
+ORDER BY 1;
+
+-- No partition clause should be included. We partition among 
+-- DIFFERENT SERIES, not among elements of a series.
+
+
+
+-- Cumulative monthly sales, per month
+-- PARTITION BY separates each year as a separate series
+SELECT sales_month, sales,
+sum(sales) OVER (PARTITION BY date_part('year',sales_month)
+    ORDER BY sales_month) AS sales_ytd
+FROM retail_sales
+WHERE kind_of_business = 'Women''s clothing stores';
+
+
+
+-- Analyzing with Seasonality
+
+
+
+
+
+
+
+
 
 
 
