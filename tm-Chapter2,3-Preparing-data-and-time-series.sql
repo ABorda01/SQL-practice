@@ -291,6 +291,37 @@ WHERE kind_of_business = 'Women''s clothing stores';
 -- Analyzing with Seasonality
 
 
+SELECT date_part('year', sales_month), SUM(sales),
+ROUND(100 * SUM(sales) / (LAG(SUM(sales), 1) 
+    OVER (ORDER BY date_part('year', sales_month))) - 100, 2) 
+    AS pct_change
+FROM retail_sales
+WHERE kind_of_business = 'Book stores'
+GROUP BY date_part('year', sales_month);
+
+
+
+-- Same month over years
+
+
+SELECT sales_month, sales,
+ROUND(100 * (sales / LAG(sales, 1) OVER w) - 100 ,2) AS pct_change_MoM
+FROM retail_sales
+WHERE kind_of_business = 'Book stores'
+WINDOW w AS (PARTITION BY date_part('month', sales_month) 
+    ORDER BY sales_month);
+
+
+
+SELECT sales_month, sales,
+100 * sales / (AVG(sales) OVER w) AS pct_prev_3
+FROM retail_sales
+WHERE kind_of_business = 'Book stores'
+WINDOW w AS (PARTITION BY date_part('month', sales_month)
+    ORDER BY sales_month ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING);
+
+
+
 
 
 
