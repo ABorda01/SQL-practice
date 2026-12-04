@@ -107,7 +107,6 @@ ORDER BY 1, 2;
 
 
 
-
 -- SURVIVORSHIP:
 
 
@@ -175,15 +174,71 @@ ORDER BY 1,2;
 
 
 
+-- RETURNSHIP:
+
+
+
+-- Share of representatives who later also served in the Senate, by cohort century
+
+SELECT aa.cohort_century, aa.reps, bb.rep_and_sen,
+ROUND(100.0 * bb.rep_and_sen / aa.reps, 2) AS pct_rep_and_sen
+FROM (
+    SELECT DATE_PART('century', a.first_term) AS cohort_century,
+    COUNT(a.id_bioguide) AS reps
+    FROM (
+        SELECT id_bioguide, MIN(term_start) AS first_term
+        FROM legislators_terms
+        WHERE term_type = 'rep'
+        GROUP BY 1
+        ) AS a
+    GROUP BY 1
+    ) AS aa
+LEFT JOIN (
+    SELECT DATE_PART('century', b.first_term) AS cohort_century,
+    COUNT(DISTINCT b.id_bioguide) AS rep_and_sen
+    FROM (
+        SELECT id_bioguide, MIN(term_start) AS first_term
+        FROM legislators_terms
+        WHERE term_type = 'rep'
+        GROUP BY 1
+        ) AS b
+    INNER JOIN legislators_terms AS c ON c.id_bioguide = b.id_bioguide
+        AND c.term_type = 'sen' AND c.term_start > b.first_term
+    GROUP BY 1
+    ) AS bb ON bb.cohort_century = aa.cohort_century
+ORDER BY 1;
 
 
 
 
+-- Percentage of century of first election for legislators by year
 
 
 
-
-
+SELECT f.date,
+100 * SUM(CASE WHEN f.first_century = 18 THEN 1  ELSE 0 END) 
+    / COUNT(*) AS pct_18,
+100 * SUM(CASE WHEN f.first_century = 19 THEN 1  ELSE 0 END) 
+    / COUNT(*) AS pct_19,
+100 * SUM(CASE WHEN f.first_century = 20 THEN 1  ELSE 0 END) 
+    / COUNT(*) AS pct_20,
+100 * SUM(CASE WHEN f.first_century = 21 THEN 1  ELSE 0 END) 
+    / COUNT(*) AS pct_21
+FROM (
+    SELECT l.id_bioguide, d.date, t.first_century
+    FROM legislators_terms AS l
+    INNER JOIN (
+        SELECT id_bioguide,
+        DATE_PART('century', MIN(term_start)) AS first_century
+        FROM legislators_terms
+        GROUP BY 1
+        ) AS t ON t.id_bioguide = l.id_bioguide
+    INNER JOIN date_dim d ON d.date BETWEEN l.term_start AND l.term_end
+            AND d.month_name = 'December' AND d.day_of_month = 31
+    GROUP BY 1,2,3
+    ) AS f
+GROUP BY 1
+ORDER BY 1 DESC;
 
 
 
